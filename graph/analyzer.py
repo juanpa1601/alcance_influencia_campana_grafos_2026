@@ -142,16 +142,28 @@ class GraphAnalyzer:
             if not centrality:
                 break
 
-            most_central: str = max(centrality, key=centrality.get)  # type: ignore[arg-type]
+            # Solo candidatos y medios son elegibles para eliminación.
+            # Departamentos y franjas son receptores, no intermediarios estratégicos.
+            eligible: dict[str, float] = {
+                node: score
+                for node, score in centrality.items()
+                if node.startswith("CAN_") or node.startswith("MED_")
+            }
+            if not eligible:
+                break
+            most_central: str = max(eligible, key=eligible.get)  # type: ignore[arg-type]
 
-            wcc = max(nx.weakly_connected_components(G_sim), key=len)
-            sub: nx.DiGraph = G_sim.subgraph(wcc).copy()
-            try:
-                avg_len: float = nx.average_shortest_path_length(
-                    sub, weight=cost_attr
+            total_len: float = 0.0
+            pair_count: int = 0
+            for source_node in G_sim.nodes():
+                reachable = nx.single_source_dijkstra_path_length(
+                    G_sim, source_node, weight=cost_attr
                 )
-            except nx.NetworkXError:
-                avg_len = float("inf")
+                for target_node, length in reachable.items():
+                    if source_node != target_node:
+                        total_len += length
+                        pair_count += 1
+            avg_len: float = total_len / pair_count if pair_count > 0 else float("inf")
 
             results.append(
                 {
